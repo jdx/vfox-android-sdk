@@ -8,7 +8,7 @@ echo "=== Running vfox-android-sdk unit tests ==="
 
 # Test 1: Check plugin structure
 echo "Test 1: Checking plugin structure..."
-for file in metadata.lua hooks/available.lua hooks/pre_install.lua hooks/post_install.lua hooks/env_keys.lua; do
+for file in metadata.lua lib/sdk_packages.lua hooks/mise_install_satisfied.lua hooks/available.lua hooks/pre_install.lua hooks/post_install.lua hooks/env_keys.lua; do
     if [[ ! -f "$PLUGIN_DIR/$file" ]]; then
         echo "FAIL: Missing required file: $file"
         exit 1
@@ -19,7 +19,7 @@ echo "PASS: All required plugin files exist"
 # Test 2: Validate Lua syntax
 echo "Test 2: Validating Lua syntax..."
 if command -v luac &>/dev/null; then
-    for file in "$PLUGIN_DIR"/*.lua "$PLUGIN_DIR"/hooks/*.lua; do
+    for file in "$PLUGIN_DIR"/*.lua "$PLUGIN_DIR"/hooks/*.lua "$PLUGIN_DIR"/lib/*.lua; do
         if ! luac -p "$file" 2>/dev/null; then
             echo "FAIL: Lua syntax error in $file"
             exit 1
@@ -84,6 +84,10 @@ if command -v lua &>/dev/null; then
     echo "Test 7: Verify build-tools PATH selection..."
     lua "$SCRIPT_DIR/build_tools_path.lua" "$PLUGIN_DIR"
     echo "PASS: Highest build-tools version is selected and can be disabled"
+
+    echo "Test 8: Verify SDK package installation..."
+    lua "$SCRIPT_DIR/sdk_packages.lua" "$PLUGIN_DIR"
+    echo "PASS: Only missing SDK packages are installed"
 else
     echo "SKIP: lua not available for hook tests"
 fi
