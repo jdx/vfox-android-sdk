@@ -32,15 +32,14 @@ packages = [
 installed packages, so projects that share a command-line tools version also
 share their packages.
 
-`sdkmanager` asks you to accept Android's licenses, and needs your terminal to do
-it:
+Installing packages means accepting
+[Android's licenses](https://developer.android.com/studio/terms), so the plugin
+does not do it until you say you accept them:
 
 ```sh
-mise install --raw
+ANDROID_SDK_ACCEPT_LICENSES=1 mise install
 ```
 
-In CI, if you agree to the licenses, `yes | mise install --raw` answers the
-prompts. Acceptance is stored in the SDK root, so a new command-line tools version
-asks again.
+Set the variable in your shell or CI if you want later installs to work too.
 
 The `packages` option needs mise 2026.10.0 or newer.

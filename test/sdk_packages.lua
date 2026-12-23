@@ -29,24 +29,69 @@ local options = { packages = { "platform-tools", "platforms;android-36" } }
 local missing = packages.missing("/sdk", options)
 assert(#missing == 1 and missing[1] == "platforms;android-36", "installed packages should be skipped")
 
+-- Only the command-line tools may be recognised by source.properties.
+files["/sdk/ndk/1/source.properties"] = true
+files["/sdk/cmdline-tools/13.0/source.properties"] = true
+missing = packages.missing("/sdk", { packages = { "ndk;1", "cmdline-tools;13.0" } })
+assert(#missing == 1 and missing[1] == "ndk;1", "a partial package should be installed again")
+
+local accepted
+os.getenv = function(name)
+    return name == "ANDROID_SDK_ACCEPT_LICENSES" and accepted or nil
+end
+io.open = function()
+    return { write = function() end, close = function() end }
+end
+os.remove = function() end
+
 local commands = {}
 local installs = true
 os.execute = function(command)
     table.insert(commands, command)
-    if installs then
-        files["/sdk/platforms/android-36/package.xml"] = true
+    local dir = command:match('"platforms;(android%-%d+)"')
+    if installs and dir then
+        files["/sdk/platforms/" .. dir .. "/package.xml"] = true
     end
 end
 
-installs = false
 local ok, err = pcall(packages.install, "/sdk", "/sdk/sdkmanager", options)
+assert(not ok and tostring(err):find("ANDROID_SDK_ACCEPT_LICENSES", 1, true), "licenses need consent")
+assert(#commands == 0, "sdkmanager should not run without consent")
+
+accepted = "1"
+installs = false
+ok, err = pcall(packages.install, "/sdk", "/sdk/sdkmanager", options)
 assert(not ok and tostring(err):find("platforms;android-36", 1, true), "a skipped package should fail")
 
+-- The hooks, against an SDK that PostInstall has already arranged.
 installs = true
-packages.install("/sdk", "/sdk/sdkmanager", options)
+RUNTIME = { osType = "linux" }
+PLUGIN = {}
+assert(loadfile(plugin_dir .. "/hooks/mise_install_satisfied.lua"))()
+assert(loadfile(plugin_dir .. "/hooks/post_install.lua"))()
+files["/sdk/cmdline-tools/13.0/bin/sdkmanager"] = true
+
+local function satisfied(opts)
+    return PLUGIN:MiseInstallSatisfied({ path = "/sdk", version = "13.0", options = opts }).satisfied
+end
+assert(not satisfied(options), "a missing package should be reported")
+assert(not satisfied({ packages = { "../x" } }), "an invalid name should not pass as installed")
+
+commands = {}
+PLUGIN:PostInstall({
+    rootPath = "/sdk",
+    runtimeVersion = "13.0",
+    sdkInfo = { sdk = { path = "/sdk", version = "13.0" } },
+    options = options,
+})
+assert(satisfied(options), "the added package should be installed")
+for _, command in ipairs(commands) do
+    assert(not command:match("^mv ") and not command:match("^rm "), "the SDK should not be moved again")
+end
 assert(
-    commands[#commands] == '"/sdk/sdkmanager" "--sdk_root=/sdk" "platforms;android-36"',
-    "only missing packages should be passed to sdkmanager"
+    commands[#commands]
+        == '"/sdk/cmdline-tools/13.0/bin/sdkmanager" "--sdk_root=/sdk" "platforms;android-36" < "/sdk/.mise-license-answers"',
+    "only the missing package should be passed to sdkmanager"
 )
 
 local count = #commands

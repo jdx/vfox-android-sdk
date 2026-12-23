@@ -41,11 +41,13 @@ function M.missing(sdk_root, options)
         for part in name:gmatch("[^;]+") do
             dir = file.join_path(dir, part)
         end
-        -- The command-line tools mise unpacks itself have no package.xml.
-        if
-            not file.exists(file.join_path(dir, "package.xml"))
-            and not file.exists(file.join_path(dir, "source.properties"))
-        then
+        local installed = file.exists(file.join_path(dir, "package.xml"))
+        -- The command-line tools mise unpacks itself have no package.xml. Other
+        -- packages can hold source.properties after an interrupted install.
+        if not installed and name:match("^cmdline%-tools;") then
+            installed = file.exists(file.join_path(dir, "source.properties"))
+        end
+        if not installed then
             table.insert(missing, name)
         end
     end
@@ -59,9 +61,21 @@ end
 --- @param sdkmanager string
 --- @param options table
 function M.install(sdk_root, sdkmanager, options)
+    local file = require("file")
     local missing = M.missing(sdk_root, options)
     if #missing == 0 then
         return
+    end
+
+    -- Ask here rather than leave it to sdkmanager: from cmdline-tools 23 it hands
+    -- over to the Android CLI, which cannot be relied on to ask.
+    local accepted = os.getenv("ANDROID_SDK_ACCEPT_LICENSES")
+    if accepted ~= "1" and accepted ~= "true" then
+        error(
+            "Installing Android SDK packages requires accepting Google's licenses "
+                .. "(https://developer.android.com/studio/terms). "
+                .. "If you accept them, set ANDROID_SDK_ACCEPT_LICENSES=1 and run `mise install` again."
+        )
     end
 
     local args = { '"' .. sdkmanager .. '"', '"--sdk_root=' .. sdk_root .. '"' }
@@ -69,18 +83,21 @@ function M.install(sdk_root, sdkmanager, options)
         table.insert(args, '"' .. name .. '"')
     end
 
-    -- sdkmanager asks the user to accept licenses on stdin, which mise only
-    -- connects in raw mode. It can exit 0 after skipping a package, so check the
-    -- files instead of the exit code.
-    os.execute(table.concat(args, " "))
+    -- Older versions of sdkmanager prompt for each license, and mise gives hooks
+    -- no terminal, so answer from a file.
+    local answers = file.join_path(sdk_root, ".mise-license-answers")
+    local handle = assert(io.open(answers, "w"))
+    handle:write(string.rep("y\n", 100))
+    handle:close()
+
+    -- sdkmanager can exit 0 after skipping a package, so check the files instead
+    -- of the exit code.
+    os.execute(table.concat(args, " ") .. ' < "' .. answers .. '"')
+    os.remove(answers)
 
     local still_missing = M.missing(sdk_root, options)
     if #still_missing > 0 then
-        error(
-            "Failed to install Android SDK packages: "
-                .. table.concat(still_missing, ", ")
-                .. ". If sdkmanager asked you to accept a license, run `mise install --raw` and answer its prompts."
-        )
+        error("Failed to install Android SDK packages: " .. table.concat(still_missing, ", "))
     end
 end
 

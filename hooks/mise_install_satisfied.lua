@@ -2,7 +2,12 @@
 --- runs PostInstall on it again.
 --- @param ctx {path: string, version: string, options: table}
 function PLUGIN:MiseInstallSatisfied(ctx)
-    local missing = require("sdk_packages").missing(ctx.path, ctx.options)
+    -- mise treats a hook error as a current install. Report it as unsatisfied so
+    -- PostInstall raises it where the user sees it.
+    local ok, missing = pcall(require("sdk_packages").missing, ctx.path, ctx.options)
+    if not ok then
+        return { satisfied = false, reason = tostring(missing) }
+    end
     if #missing > 0 then
         return { satisfied = false, reason = "missing SDK packages: " .. table.concat(missing, ", ") }
     end
