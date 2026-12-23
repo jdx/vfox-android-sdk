@@ -39,10 +39,7 @@ local accepted
 os.getenv = function(name)
     return name == "ANDROID_SDK_ACCEPT_LICENSES" and accepted or nil
 end
-io.open = function()
-    return { write = function() end, close = function() end }
-end
-os.remove = function() end
+RUNTIME = { osType = "linux" }
 
 local commands = {}
 local installs = true
@@ -65,7 +62,6 @@ assert(not ok and tostring(err):find("platforms;android-36", 1, true), "a skippe
 
 -- The hooks, against an SDK that PostInstall has already arranged.
 installs = true
-RUNTIME = { osType = "linux" }
 PLUGIN = {}
 assert(loadfile(plugin_dir .. "/hooks/mise_install_satisfied.lua"))()
 assert(loadfile(plugin_dir .. "/hooks/post_install.lua"))()
@@ -89,8 +85,7 @@ for _, command in ipairs(commands) do
     assert(not command:match("^mv ") and not command:match("^rm "), "the SDK should not be moved again")
 end
 assert(
-    commands[#commands]
-        == '"/sdk/cmdline-tools/13.0/bin/sdkmanager" "--sdk_root=/sdk" "platforms;android-36" < "/sdk/.mise-license-answers"',
+    commands[#commands] == 'yes | "/sdk/cmdline-tools/13.0/bin/sdkmanager" "--sdk_root=/sdk" "platforms;android-36"',
     "only the missing package should be passed to sdkmanager"
 )
 

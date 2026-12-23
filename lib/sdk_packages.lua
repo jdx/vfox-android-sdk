@@ -61,7 +61,6 @@ end
 --- @param sdkmanager string
 --- @param options table
 function M.install(sdk_root, sdkmanager, options)
-    local file = require("file")
     local missing = M.missing(sdk_root, options)
     if #missing == 0 then
         return
@@ -84,16 +83,17 @@ function M.install(sdk_root, sdkmanager, options)
     end
 
     -- Older versions of sdkmanager prompt for each license, and mise gives hooks
-    -- no terminal, so answer from a file.
-    local answers = file.join_path(sdk_root, ".mise-license-answers")
-    local handle = assert(io.open(answers, "w"))
-    handle:write(string.rep("y\n", 100))
-    handle:close()
+    -- no terminal, so pipe the answers in. A file would have to go through
+    -- io.open, which cannot reach non-ASCII paths on some Windows builds.
+    local answers = "yes"
+    if RUNTIME.osType == "windows" then
+        -- A bare `echo y |` sends "y " with a trailing space.
+        answers = '2>nul cmd /d /c "for /l %i in (1,1,100) do @echo y"'
+    end
 
     -- sdkmanager can exit 0 after skipping a package, so check the files instead
     -- of the exit code.
-    os.execute(table.concat(args, " ") .. ' < "' .. answers .. '"')
-    os.remove(answers)
+    os.execute(answers .. " | " .. table.concat(args, " "))
 
     local still_missing = M.missing(sdk_root, options)
     if #still_missing > 0 then
